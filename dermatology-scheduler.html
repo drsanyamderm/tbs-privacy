@@ -1,0 +1,1666 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>DermScheduler Pro — Dermatology Appointment System</title>
+
+<!-- PWA -->
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#4f46e5">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="DermScheduler">
+<link rel="apple-touch-icon" href="icons/icon-512.svg">
+<meta name="description" content="Dermatology appointment scheduling with PDF export">
+
+<!-- jsPDF — loaded with crossorigin so SW can cache them -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" crossorigin="anonymous"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js" crossorigin="anonymous"></script>
+<style>
+:root {
+  --bg: #f0f4f8;
+  --surface: #ffffff;
+  --surface2: #f8fafc;
+  --border: #e2e8f0;
+  --text: #1a202c;
+  --text2: #4a5568;
+  --text3: #718096;
+  --accent: #4f46e5;
+  --accent2: #6366f1;
+  --accent-light: #eef2ff;
+  --success: #10b981;
+  --warning: #f59e0b;
+  --danger: #ef4444;
+  --info: #3b82f6;
+  --shadow: 0 1px 3px rgba(0,0,0,.08), 0 4px 12px rgba(0,0,0,.05);
+  --shadow-lg: 0 10px 40px rgba(0,0,0,.12);
+  --radius: 12px;
+  --radius-sm: 8px;
+  --transition: .2s cubic-bezier(.4,0,.2,1);
+}
+[data-theme="dark"] {
+  --bg: #0f172a;
+  --surface: #1e293b;
+  --surface2: #263548;
+  --border: #334155;
+  --text: #f1f5f9;
+  --text2: #cbd5e1;
+  --text3: #94a3b8;
+  --accent-light: #1e1b4b;
+  --shadow: 0 1px 3px rgba(0,0,0,.3), 0 4px 12px rgba(0,0,0,.2);
+}
+
+/* PROCEDURE CATEGORY COLORS */
+:root {
+  --cat-acne: #f59e0b;
+  --cat-laser: #8b5cf6;
+  --cat-surgery: #ef4444;
+  --cat-cosmetic: #ec4899;
+  --cat-biopsy: #3b82f6;
+  --cat-phototherapy: #f97316;
+  --cat-consultation: #10b981;
+  --cat-followup: #6366f1;
+  --cat-wound: #dc2626;
+  --cat-other: #6b7280;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; transition: background var(--transition), color var(--transition); }
+
+/* LAYOUT */
+.app-shell { display: grid; grid-template-columns: 260px 1fr; grid-template-rows: auto 1fr; min-height: 100vh; }
+.topbar { grid-column: 1/-1; background: var(--surface); border-bottom: 1px solid var(--border); padding: 0 24px; height: 60px; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 100; box-shadow: var(--shadow); }
+.topbar-brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.1rem; color: var(--accent); }
+.topbar-brand .logo { width: 32px; height: 32px; background: var(--accent); border-radius: 8px; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 16px; }
+.topbar-actions { display: flex; align-items: center; gap: 10px; }
+.sidebar { background: var(--surface); border-right: 1px solid var(--border); padding: 16px 0; display: flex; flex-direction: column; gap: 2px; overflow-y: auto; }
+.nav-item { display: flex; align-items: center; gap: 12px; padding: 10px 20px; cursor: pointer; border-radius: 0; color: var(--text2); font-size: .9rem; font-weight: 500; transition: all var(--transition); border-left: 3px solid transparent; text-decoration: none; }
+.nav-item:hover { background: var(--accent-light); color: var(--accent); }
+.nav-item.active { background: var(--accent-light); color: var(--accent); border-left-color: var(--accent); }
+.nav-item .nav-icon { width: 20px; text-align: center; font-size: 1rem; }
+.nav-section { padding: 16px 20px 6px; font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; color: var(--text3); }
+.main { padding: 24px; overflow-y: auto; }
+
+/* BUTTONS */
+.btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border-radius: var(--radius-sm); font-size: .875rem; font-weight: 600; cursor: pointer; border: none; transition: all var(--transition); white-space: nowrap; }
+.btn-primary { background: var(--accent); color: #fff; }
+.btn-primary:hover { background: var(--accent2); transform: translateY(-1px); box-shadow: 0 4px 12px rgba(79,70,229,.4); }
+.btn-outline { background: transparent; color: var(--text2); border: 1px solid var(--border); }
+.btn-outline:hover { background: var(--surface2); color: var(--text); }
+.btn-success { background: var(--success); color: #fff; }
+.btn-danger { background: var(--danger); color: #fff; }
+.btn-warning { background: var(--warning); color: #fff; }
+.btn-sm { padding: 5px 10px; font-size: .8rem; }
+.btn-icon { padding: 8px; border-radius: var(--radius-sm); background: var(--surface2); border: 1px solid var(--border); color: var(--text2); cursor: pointer; transition: all var(--transition); }
+.btn-icon:hover { background: var(--accent-light); color: var(--accent); }
+
+/* CARDS */
+.card { background: var(--surface); border-radius: var(--radius); border: 1px solid var(--border); box-shadow: var(--shadow); }
+.card-header { padding: 16px 20px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+.card-title { font-size: 1rem; font-weight: 700; }
+.card-body { padding: 20px; }
+
+/* TABS (views) */
+.view { display: none; }
+.view.active { display: block; }
+
+/* STAT CARDS */
+.stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 24px; }
+.stat-card { background: var(--surface); border-radius: var(--radius); border: 1px solid var(--border); padding: 20px; display: flex; align-items: center; gap: 16px; box-shadow: var(--shadow); transition: transform var(--transition); }
+.stat-card:hover { transform: translateY(-2px); }
+.stat-icon { width: 48px; height: 48px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 1.4rem; }
+.stat-info .value { font-size: 1.8rem; font-weight: 800; line-height: 1; }
+.stat-info .label { font-size: .8rem; color: var(--text3); margin-top: 4px; }
+.stat-info .change { font-size: .75rem; margin-top: 2px; }
+.positive { color: var(--success); }
+.negative { color: var(--danger); }
+
+/* FORM */
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.form-group { display: flex; flex-direction: column; gap: 6px; }
+.form-group.full { grid-column: 1/-1; }
+label { font-size: .8rem; font-weight: 600; color: var(--text2); text-transform: uppercase; letter-spacing: .05em; }
+input, select, textarea { background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 12px; font-size: .9rem; color: var(--text); transition: all var(--transition); outline: none; width: 100%; }
+input:focus, select:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(79,70,229,.15); }
+textarea { resize: vertical; min-height: 80px; }
+.form-row { display: flex; gap: 12px; align-items: flex-end; }
+
+/* MODAL */
+.modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 1000; display: flex; align-items: center; justify-content: center; opacity: 0; pointer-events: none; transition: opacity var(--transition); backdrop-filter: blur(4px); }
+.modal-overlay.open { opacity: 1; pointer-events: all; }
+.modal { background: var(--surface); border-radius: var(--radius); width: 100%; max-width: 640px; max-height: 90vh; overflow-y: auto; box-shadow: var(--shadow-lg); transform: translateY(20px); transition: transform var(--transition); }
+.modal-overlay.open .modal { transform: translateY(0); }
+.modal-header { padding: 20px 24px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; background: var(--surface); z-index: 1; }
+.modal-body { padding: 24px; }
+.modal-footer { padding: 16px 24px; border-top: 1px solid var(--border); display: flex; gap: 10px; justify-content: flex-end; }
+.close-btn { background: none; border: none; font-size: 1.4rem; cursor: pointer; color: var(--text3); line-height: 1; padding: 4px; }
+
+/* TABLE */
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: .875rem; }
+th { padding: 10px 14px; text-align: left; font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--text3); background: var(--surface2); border-bottom: 1px solid var(--border); }
+td { padding: 12px 14px; border-bottom: 1px solid var(--border); color: var(--text2); }
+tr:hover td { background: var(--surface2); }
+tr:last-child td { border-bottom: none; }
+
+/* CATEGORY BADGES */
+.badge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; font-size: .75rem; font-weight: 700; }
+.badge-acne { background: #fef3c7; color: #92400e; }
+.badge-laser { background: #ede9fe; color: #5b21b6; }
+.badge-surgery { background: #fee2e2; color: #991b1b; }
+.badge-cosmetic { background: #fce7f3; color: #9d174d; }
+.badge-biopsy { background: #dbeafe; color: #1e40af; }
+.badge-phototherapy { background: #ffedd5; color: #9a3412; }
+.badge-consultation { background: #d1fae5; color: #065f46; }
+.badge-followup { background: #eef2ff; color: #3730a3; }
+.badge-wound { background: #fee2e2; color: #7f1d1d; }
+.badge-other { background: #f3f4f6; color: #374151; }
+
+.status-badge { padding: 3px 10px; border-radius: 999px; font-size: .75rem; font-weight: 700; }
+.status-scheduled { background: #dbeafe; color: #1e40af; }
+.status-completed { background: #d1fae5; color: #065f46; }
+.status-cancelled { background: #fee2e2; color: #991b1b; }
+.status-noshow { background: #f3f4f6; color: #6b7280; }
+
+/* CALENDAR */
+.calendar-nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+.calendar-title { font-size: 1.1rem; font-weight: 700; }
+.cal-controls { display: flex; gap: 8px; align-items: center; }
+.cal-view-btns { display: flex; background: var(--surface2); border-radius: var(--radius-sm); padding: 3px; border: 1px solid var(--border); }
+.cal-view-btn { padding: 5px 14px; border-radius: 6px; border: none; background: none; font-size: .8rem; font-weight: 600; cursor: pointer; color: var(--text3); transition: all var(--transition); }
+.cal-view-btn.active { background: var(--accent); color: #fff; }
+
+/* MONTH CALENDAR */
+.month-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.month-day-header { background: var(--surface2); padding: 8px; text-align: center; font-size: .75rem; font-weight: 700; text-transform: uppercase; color: var(--text3); }
+.month-day { background: var(--surface); min-height: 90px; padding: 6px; cursor: pointer; transition: background var(--transition); position: relative; }
+.month-day:hover { background: var(--accent-light); }
+.month-day.today { background: var(--accent-light); }
+.month-day.today .day-num { background: var(--accent); color: #fff; border-radius: 50%; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; }
+.month-day.other-month { opacity: .4; }
+.day-num { font-size: .85rem; font-weight: 700; margin-bottom: 4px; color: var(--text); width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; }
+.cal-event { padding: 2px 6px; border-radius: 4px; font-size: .7rem; font-weight: 600; margin-bottom: 2px; color: #fff; truncate: ellipsis; white-space: nowrap; overflow: hidden; cursor: pointer; }
+.heat-dot { position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border-radius: 50%; }
+
+/* WEEK VIEW */
+.week-grid { display: grid; grid-template-columns: 60px repeat(7, 1fr); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.week-header { grid-column: 1/-1; display: grid; grid-template-columns: 60px repeat(7, 1fr); background: var(--surface2); border-bottom: 1px solid var(--border); }
+.week-header-cell { padding: 10px 8px; text-align: center; font-size: .8rem; font-weight: 700; border-right: 1px solid var(--border); }
+.week-header-cell:last-child { border-right: none; }
+.week-header-cell.today-col { background: var(--accent-light); color: var(--accent); }
+.week-time-col { border-right: 1px solid var(--border); }
+.week-time-slot { height: 60px; padding: 4px 8px; font-size: .7rem; color: var(--text3); border-bottom: 1px solid var(--border); text-align: right; display: flex; align-items: flex-start; justify-content: flex-end; }
+.week-day-col { border-right: 1px solid var(--border); position: relative; }
+.week-day-col:last-child { border-right: none; }
+.week-hour-slot { height: 60px; border-bottom: 1px solid var(--border); position: relative; }
+.week-appt { position: absolute; left: 2px; right: 2px; border-radius: 6px; padding: 3px 6px; font-size: .72rem; font-weight: 600; color: #fff; overflow: hidden; cursor: pointer; z-index: 1; transition: opacity var(--transition); }
+.week-appt:hover { opacity: .9; }
+
+/* HEATMAP */
+.heatmap-section { margin-top: 24px; }
+.heatmap-grid { display: grid; grid-template-columns: repeat(53, 12px); gap: 2px; overflow-x: auto; }
+.heatmap-cell { width: 12px; height: 12px; border-radius: 2px; transition: transform var(--transition); cursor: pointer; }
+.heatmap-cell:hover { transform: scale(1.3); }
+.heat-0 { background: var(--surface2); border: 1px solid var(--border); }
+.heat-1 { background: #c7d2fe; }
+.heat-2 { background: #a5b4fc; }
+.heat-3 { background: #818cf8; }
+.heat-4 { background: #4f46e5; }
+
+/* TIMELINE */
+.timeline { display: flex; flex-direction: column; gap: 0; }
+.timeline-item { display: flex; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--border); position: relative; }
+.timeline-item:last-child { border-bottom: none; }
+.timeline-time { width: 60px; font-size: .8rem; font-weight: 700; color: var(--accent); flex-shrink: 0; padding-top: 2px; }
+.timeline-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); flex-shrink: 0; margin-top: 5px; }
+.timeline-content { flex: 1; }
+.timeline-patient { font-weight: 700; font-size: .9rem; }
+.timeline-detail { font-size: .8rem; color: var(--text3); margin-top: 2px; }
+
+/* REMINDERS */
+.reminder-item { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: var(--radius-sm); background: var(--surface2); border: 1px solid var(--border); margin-bottom: 10px; }
+.reminder-icon { font-size: 1.4rem; }
+.reminder-body { flex: 1; }
+.reminder-title { font-weight: 700; font-size: .9rem; }
+.reminder-time { font-size: .8rem; color: var(--text3); margin-top: 2px; }
+.reminder-status { display: flex; align-items: center; gap: 8px; }
+
+/* SEARCH BAR */
+.search-bar { display: flex; align-items: center; gap: 10px; background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 8px 14px; flex: 1; }
+.search-bar input { background: none; border: none; flex: 1; font-size: .9rem; color: var(--text); }
+.search-bar input:focus { box-shadow: none; }
+
+/* TOOLTIP */
+.tooltip { position: relative; }
+.tooltip::after { content: attr(data-tip); position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); background: #1a202c; color: #fff; padding: 5px 10px; border-radius: 6px; font-size: .75rem; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity var(--transition); }
+.tooltip:hover::after { opacity: 1; }
+
+/* TEMPLATES PANEL */
+.templates-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
+.template-card { padding: 12px; border-radius: var(--radius-sm); border: 1px solid var(--border); cursor: pointer; transition: all var(--transition); text-align: center; }
+.template-card:hover { border-color: var(--accent); background: var(--accent-light); transform: translateY(-2px); }
+.template-card .t-icon { font-size: 1.6rem; margin-bottom: 6px; }
+.template-card .t-name { font-size: .8rem; font-weight: 700; }
+.template-card .t-duration { font-size: .7rem; color: var(--text3); margin-top: 3px; }
+
+/* PRINT STYLES */
+@media print {
+  .app-shell { display: block; }
+  .topbar, .sidebar, .topbar-actions, .btn, .modal-overlay { display: none !important; }
+  .main { padding: 0; }
+  .no-print { display: none !important; }
+  .print-only { display: block !important; }
+  body { background: white; color: black; }
+  .card { box-shadow: none; border: 1px solid #ccc; }
+}
+.print-only { display: none; }
+
+/* PATIENT HISTORY PANEL */
+.history-timeline { position: relative; padding-left: 20px; }
+.history-timeline::before { content: ''; position: absolute; left: 6px; top: 0; bottom: 0; width: 2px; background: var(--border); }
+.history-item { position: relative; padding: 10px 0 10px 20px; }
+.history-item::before { content: ''; position: absolute; left: -14px; top: 16px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); border: 2px solid var(--surface); }
+.history-date { font-size: .75rem; color: var(--text3); font-weight: 700; }
+.history-proc { font-weight: 700; font-size: .85rem; margin-top: 2px; }
+.history-diag { font-size: .8rem; color: var(--text2); }
+
+/* DARK MODE TOGGLE */
+.theme-toggle { background: var(--surface2); border: 1px solid var(--border); border-radius: 999px; padding: 4px 6px; display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: .85rem; color: var(--text2); }
+
+/* NOTIFICATION TOAST */
+.toast-container { position: fixed; top: 70px; right: 20px; z-index: 9999; display: flex; flex-direction: column; gap: 10px; }
+.toast { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px 16px; box-shadow: var(--shadow-lg); display: flex; align-items: center; gap: 12px; min-width: 280px; animation: slideIn .3s ease; }
+.toast.success { border-left: 4px solid var(--success); }
+.toast.error { border-left: 4px solid var(--danger); }
+.toast.info { border-left: 4px solid var(--info); }
+.toast.warning { border-left: 4px solid var(--warning); }
+@keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+
+/* ANALYTICS BARS */
+.bar-chart { display: flex; gap: 8px; align-items: flex-end; height: 120px; padding: 0 4px; }
+.bar-col { display: flex; flex-direction: column; align-items: center; gap: 4px; flex: 1; }
+.bar { width: 100%; background: var(--accent); border-radius: 4px 4px 0 0; transition: height .5s ease; min-height: 4px; }
+.bar-label { font-size: .65rem; color: var(--text3); text-align: center; }
+.bar-val { font-size: .7rem; font-weight: 700; color: var(--accent); }
+
+/* DONUT CHART */
+.donut-wrap { display: flex; align-items: center; gap: 20px; }
+.donut-legend { display: flex; flex-direction: column; gap: 8px; }
+.legend-item { display: flex; align-items: center; gap: 8px; font-size: .8rem; }
+.legend-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+
+/* PROCEDURE DOT COLORS */
+.dot-acne { background: var(--cat-acne); }
+.dot-laser { background: var(--cat-laser); }
+.dot-surgery { background: var(--cat-surgery); }
+.dot-cosmetic { background: var(--cat-cosmetic); }
+.dot-biopsy { background: var(--cat-biopsy); }
+.dot-phototherapy { background: var(--cat-phototherapy); }
+.dot-consultation { background: var(--cat-consultation); }
+.dot-followup { background: var(--cat-followup); }
+.dot-wound { background: var(--cat-wound); }
+.dot-other { background: var(--cat-other); }
+
+/* PAGE HEADER */
+.page-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px; }
+.page-title { font-size: 1.4rem; font-weight: 800; }
+.page-sub { font-size: .85rem; color: var(--text3); margin-top: 2px; }
+.flex { display: flex; align-items: center; }
+.gap-2 { gap: 8px; }
+.gap-3 { gap: 12px; }
+.mb-4 { margin-bottom: 16px; }
+.mb-6 { margin-bottom: 24px; }
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+
+/* PRIORITY INDICATOR */
+.priority-high { border-left: 3px solid var(--danger) !important; }
+.priority-medium { border-left: 3px solid var(--warning) !important; }
+.priority-low { border-left: 3px solid var(--success) !important; }
+.priority-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.p-high { background: var(--danger); }
+.p-medium { background: var(--warning); }
+.p-low { background: var(--success); }
+
+/* RESPONSIVE */
+@media (max-width: 768px) {
+  .app-shell { grid-template-columns: 1fr; }
+  .sidebar { display: none; }
+  .form-grid { grid-template-columns: 1fr; }
+  .grid-2 { grid-template-columns: 1fr; }
+  .stats-grid { grid-template-columns: 1fr 1fr; }
+}
+</style>
+</head>
+<body>
+<div class="app-shell" id="app">
+<!-- TOPBAR -->
+<header class="topbar">
+  <div class="topbar-brand">
+    <div class="logo">🔬</div>
+    <span>DermScheduler <span style="color:var(--text3);font-weight:400">Pro</span></span>
+  </div>
+  <div class="topbar-actions">
+    <span style="font-size:.8rem;color:var(--text3)" id="clock"></span>
+    <button class="btn btn-primary btn-sm" onclick="openAddModal()">＋ New Appointment</button>
+    <button id="install-btn" class="btn btn-outline btn-sm" style="display:none" onclick="installApp()">📲 Install App</button>
+    <button class="theme-toggle" onclick="toggleTheme()"><span id="theme-icon">🌙</span></button>
+  </div>
+</header>
+
+<!-- SIDEBAR -->
+<nav class="sidebar">
+  <div class="nav-section">Main</div>
+  <a class="nav-item active" onclick="showView('dashboard')" data-view="dashboard">
+    <span class="nav-icon">📊</span> Dashboard
+  </a>
+  <a class="nav-item" onclick="showView('calendar')" data-view="calendar">
+    <span class="nav-icon">📅</span> Calendar
+  </a>
+  <a class="nav-item" onclick="showView('appointments')" data-view="appointments">
+    <span class="nav-icon">🗂</span> Appointments
+  </a>
+  <div class="nav-section">Tools</div>
+  <a class="nav-item" onclick="showView('pdf')" data-view="pdf">
+    <span class="nav-icon">📄</span> PDF Generator
+  </a>
+  <a class="nav-item" onclick="showView('reminders')" data-view="reminders">
+    <span class="nav-icon">🔔</span> Reminders
+  </a>
+  <a class="nav-item" onclick="showView('patients')" data-view="patients">
+    <span class="nav-icon">👤</span> Patient History
+  </a>
+  <a class="nav-item" onclick="showView('analytics')" data-view="analytics">
+    <span class="nav-icon">📈</span> Analytics
+  </a>
+  <div class="nav-section">Data</div>
+  <a class="nav-item" onclick="exportCSV()">
+    <span class="nav-icon">⬇️</span> Export CSV
+  </a>
+  <a class="nav-item" onclick="clearAllData()">
+    <span class="nav-icon">🗑</span> Clear Data
+  </a>
+</nav>
+
+<!-- MAIN CONTENT -->
+<main class="main">
+
+<!-- ═══════════════════ DASHBOARD ═══════════════════ -->
+<div class="view active" id="view-dashboard">
+  <div class="page-header">
+    <div>
+      <div class="page-title">Dashboard</div>
+      <div class="page-sub" id="today-date-display"></div>
+    </div>
+    <button class="btn btn-primary" onclick="openAddModal()">＋ Book Appointment</button>
+  </div>
+  <div class="stats-grid" id="stats-grid"></div>
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">📋 Today's Schedule</span>
+        <button class="btn btn-sm btn-outline" onclick="generateDailyPDF()">🖨 Print Today</button>
+      </div>
+      <div class="card-body" id="today-timeline" style="padding:12px;"></div>
+    </div>
+    <div class="card">
+      <div class="card-header"><span class="card-title">⚡ Quick Templates</span></div>
+      <div class="card-body" id="templates-panel"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════ CALENDAR ═══════════════════ -->
+<div class="view" id="view-calendar">
+  <div class="page-header">
+    <div>
+      <div class="page-title">Calendar</div>
+      <div class="page-sub">Week & Month procedure overview</div>
+    </div>
+    <div class="cal-controls">
+      <div class="cal-view-btns">
+        <button class="cal-view-btn active" id="btn-week" onclick="setCalView('week')">Week</button>
+        <button class="cal-view-btn" id="btn-month" onclick="setCalView('month')">Month</button>
+      </div>
+    </div>
+  </div>
+  <div class="card mb-6">
+    <div class="card-header">
+      <button class="btn-icon" onclick="calPrev()">‹</button>
+      <span class="calendar-title" id="cal-title"></span>
+      <div class="flex gap-2">
+        <button class="btn btn-sm btn-outline" onclick="calToday()">Today</button>
+        <button class="btn-icon" onclick="calNext()">›</button>
+      </div>
+    </div>
+    <div class="card-body" id="cal-body"></div>
+  </div>
+  <div class="card heatmap-section">
+    <div class="card-header"><span class="card-title">📊 Yearly Activity Heatmap</span></div>
+    <div class="card-body">
+      <div id="heatmap-container"></div>
+      <div style="display:flex;gap:6px;align-items:center;margin-top:10px;font-size:.75rem;color:var(--text3)">
+        Less <div class="heatmap-cell heat-0" style="position:static"></div><div class="heatmap-cell heat-1" style="position:static"></div><div class="heatmap-cell heat-2" style="position:static"></div><div class="heatmap-cell heat-3" style="position:static"></div><div class="heatmap-cell heat-4" style="position:static"></div> More
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════ APPOINTMENTS ═══════════════════ -->
+<div class="view" id="view-appointments">
+  <div class="page-header">
+    <div>
+      <div class="page-title">All Appointments</div>
+      <div class="page-sub" id="appt-count-label"></div>
+    </div>
+    <button class="btn btn-primary" onclick="openAddModal()">＋ New</button>
+  </div>
+  <div class="card mb-4">
+    <div class="card-body" style="padding:14px;">
+      <div class="flex gap-3" style="flex-wrap:wrap;">
+        <div class="search-bar" style="flex:1;min-width:200px;">
+          <span>🔍</span>
+          <input type="text" placeholder="Search patient, procedure, diagnosis…" id="search-input" oninput="filterAppointments()">
+        </div>
+        <select id="filter-status" onchange="filterAppointments()" style="width:140px;">
+          <option value="">All Status</option>
+          <option>scheduled</option><option>completed</option><option>cancelled</option><option>no-show</option>
+        </select>
+        <select id="filter-category" onchange="filterAppointments()" style="width:160px;">
+          <option value="">All Categories</option>
+          <option>acne</option><option>laser</option><option>surgery</option><option>cosmetic</option>
+          <option>biopsy</option><option>phototherapy</option><option>consultation</option>
+          <option>followup</option><option>wound</option><option>other</option>
+        </select>
+        <input type="date" id="filter-date" onchange="filterAppointments()" style="width:160px;">
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="table-wrap">
+      <table id="appointments-table">
+        <thead>
+          <tr>
+            <th>Date & Time</th><th>Patient</th><th>Diagnosis</th>
+            <th>Procedure</th><th>Category</th><th>Priority</th><th>Status</th><th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="appointments-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════ PDF GENERATOR ═══════════════════ -->
+<div class="view" id="view-pdf">
+  <div class="page-header">
+    <div class="page-title">PDF Generator</div>
+  </div>
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-header"><span class="card-title">⚙️ PDF Settings</span></div>
+      <div class="card-body">
+        <div class="form-group mb-4">
+          <label>Clinic / Doctor Name</label>
+          <input type="text" id="pdf-clinic" placeholder="Dr. Smith's Dermatology Clinic" value="Dermatology Practice">
+        </div>
+        <div class="form-group mb-4">
+          <label>PDF Type</label>
+          <select id="pdf-type">
+            <option value="daily">Daily Schedule</option>
+            <option value="weekly">Weekly Schedule</option>
+            <option value="monthly">Monthly Schedule</option>
+            <option value="patient">Patient History Report</option>
+            <option value="all">All Appointments</option>
+          </select>
+        </div>
+        <div class="form-group mb-4">
+          <label>Date / Period</label>
+          <input type="date" id="pdf-date" value="">
+        </div>
+        <div class="form-group mb-4" id="pdf-patient-group" style="display:none">
+          <label>Patient Name (for history report)</label>
+          <input type="text" id="pdf-patient-name" placeholder="Enter patient name">
+        </div>
+        <div class="form-group mb-4">
+          <label>Include Columns</label>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px;">
+            <label style="text-transform:none;display:flex;align-items:center;gap:5px;font-size:.85rem;font-weight:400">
+              <input type="checkbox" id="col-time" checked> Time
+            </label>
+            <label style="text-transform:none;display:flex;align-items:center;gap:5px;font-size:.85rem;font-weight:400">
+              <input type="checkbox" id="col-patient" checked> Patient
+            </label>
+            <label style="text-transform:none;display:flex;align-items:center;gap:5px;font-size:.85rem;font-weight:400">
+              <input type="checkbox" id="col-diagnosis" checked> Diagnosis
+            </label>
+            <label style="text-transform:none;display:flex;align-items:center;gap:5px;font-size:.85rem;font-weight:400">
+              <input type="checkbox" id="col-procedure" checked> Procedure
+            </label>
+            <label style="text-transform:none;display:flex;align-items:center;gap:5px;font-size:.85rem;font-weight:400">
+              <input type="checkbox" id="col-status" checked> Status
+            </label>
+            <label style="text-transform:none;display:flex;align-items:center;gap:5px;font-size:.85rem;font-weight:400">
+              <input type="checkbox" id="col-notes" checked> Notes
+            </label>
+            <label style="text-transform:none;display:flex;align-items:center;gap:5px;font-size:.85rem;font-weight:400">
+              <input type="checkbox" id="col-priority" checked> Priority
+            </label>
+          </div>
+        </div>
+        <button class="btn btn-primary" style="width:100%" onclick="generatePDF()">📄 Generate PDF</button>
+        <button class="btn btn-outline" style="width:100%;margin-top:8px" onclick="generateDailyPDF()">🖨 Quick Print Today</button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header"><span class="card-title">📋 Preview</span></div>
+      <div class="card-body" id="pdf-preview-body" style="font-size:.85rem;color:var(--text2);">
+        <p style="color:var(--text3);text-align:center;padding:40px 0;">Configure settings and click Generate PDF to preview</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════ REMINDERS ═══════════════════ -->
+<div class="view" id="view-reminders">
+  <div class="page-header">
+    <div class="page-title">🔔 Reminders</div>
+    <button class="btn btn-primary" onclick="requestNotifPermission()">Enable Notifications</button>
+  </div>
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-header"><span class="card-title">Set Reminder</span></div>
+      <div class="card-body">
+        <div class="form-group mb-4">
+          <label>Appointment</label>
+          <select id="reminder-appt-select" style="width:100%"></select>
+        </div>
+        <div class="form-group mb-4">
+          <label>Remind Me Before</label>
+          <select id="reminder-before" style="width:100%">
+            <option value="5">5 minutes before</option>
+            <option value="10">10 minutes before</option>
+            <option value="15" selected>15 minutes before</option>
+            <option value="30">30 minutes before</option>
+            <option value="60">1 hour before</option>
+            <option value="120">2 hours before</option>
+            <option value="1440">1 day before</option>
+          </select>
+        </div>
+        <div class="form-group mb-4">
+          <label>Note (optional)</label>
+          <input type="text" id="reminder-note" placeholder="Prepare equipment, check vitals...">
+        </div>
+        <button class="btn btn-primary" style="width:100%" onclick="addReminder()">Set Reminder</button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header"><span class="card-title">Active Reminders</span></div>
+      <div class="card-body" id="reminders-list"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════ PATIENT HISTORY ═══════════════════ -->
+<div class="view" id="view-patients">
+  <div class="page-header"><div class="page-title">👤 Patient History</div></div>
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-header"><span class="card-title">Patient Lookup</span></div>
+      <div class="card-body">
+        <div class="search-bar mb-4" style="display:flex">
+          <span>🔍</span>
+          <input type="text" placeholder="Search patient name…" id="patient-search" oninput="searchPatient()">
+        </div>
+        <div id="patient-list"></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header"><span class="card-title" id="patient-history-title">Select a Patient</span></div>
+      <div class="card-body" id="patient-history-body">
+        <p style="color:var(--text3);text-align:center;padding:30px 0;">Click a patient to view history</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════ ANALYTICS ═══════════════════ -->
+<div class="view" id="view-analytics">
+  <div class="page-header"><div class="page-title">📈 Analytics</div></div>
+  <div class="grid-2 mb-6">
+    <div class="card">
+      <div class="card-header"><span class="card-title">Appointments This Week</span></div>
+      <div class="card-body"><div id="weekly-bar-chart" class="bar-chart"></div></div>
+    </div>
+    <div class="card">
+      <div class="card-header"><span class="card-title">Procedure Breakdown</span></div>
+      <div class="card-body">
+        <canvas id="donut-canvas" width="120" height="120" style="float:left;margin-right:20px;"></canvas>
+        <div id="procedure-legend" class="donut-legend" style="overflow:hidden;padding-top:10px;"></div>
+        <div style="clear:both"></div>
+      </div>
+    </div>
+  </div>
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-header"><span class="card-title">Status Distribution</span></div>
+      <div class="card-body" id="status-distribution"></div>
+    </div>
+    <div class="card">
+      <div class="card-header"><span class="card-title">Busiest Days</span></div>
+      <div class="card-body" id="busiest-days"></div>
+    </div>
+  </div>
+</div>
+
+</main><!-- /main -->
+</div><!-- /app-shell -->
+
+<!-- ═══════════════════ ADD/EDIT MODAL ═══════════════════ -->
+<div class="modal-overlay" id="appt-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="card-title" id="modal-title">New Appointment</span>
+      <button class="close-btn" onclick="closeModal('appt-modal')">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Patient Name *</label>
+          <input type="text" id="f-patient" placeholder="Full name" required>
+        </div>
+        <div class="form-group">
+          <label>Patient ID</label>
+          <input type="text" id="f-pid" placeholder="e.g. PT-001">
+        </div>
+        <div class="form-group">
+          <label>Date *</label>
+          <input type="date" id="f-date" required>
+        </div>
+        <div class="form-group">
+          <label>Time *</label>
+          <input type="time" id="f-time" required>
+        </div>
+        <div class="form-group">
+          <label>Duration (minutes)</label>
+          <select id="f-duration">
+            <option value="15">15 min</option>
+            <option value="30" selected>30 min</option>
+            <option value="45">45 min</option>
+            <option value="60">60 min</option>
+            <option value="90">90 min</option>
+            <option value="120">120 min</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Procedure Category</label>
+          <select id="f-category" onchange="updateProcedureOptions()">
+            <option value="consultation">Consultation</option>
+            <option value="acne">Acne Treatment</option>
+            <option value="laser">Laser Therapy</option>
+            <option value="surgery">Surgical Procedure</option>
+            <option value="cosmetic">Cosmetic / Aesthetic</option>
+            <option value="biopsy">Biopsy</option>
+            <option value="phototherapy">Phototherapy</option>
+            <option value="followup">Follow-Up</option>
+            <option value="wound">Wound Care</option>
+            <option value="other">Other</option>
+          </select>
+        </div>
+        <div class="form-group full">
+          <label>Diagnosis</label>
+          <input type="text" id="f-diagnosis" placeholder="e.g. Psoriasis vulgaris, Acne vulgaris grade III">
+        </div>
+        <div class="form-group full">
+          <label>Procedure</label>
+          <input type="text" id="f-procedure" placeholder="e.g. CO2 laser resurfacing, intralesional corticosteroid injection">
+        </div>
+        <div class="form-group">
+          <label>Doctor</label>
+          <input type="text" id="f-doctor" placeholder="Dr. Name">
+        </div>
+        <div class="form-group">
+          <label>Priority</label>
+          <select id="f-priority">
+            <option value="low">Low</option>
+            <option value="medium" selected>Medium</option>
+            <option value="high">High</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Status</label>
+          <select id="f-status">
+            <option value="scheduled">Scheduled</option>
+            <option value="completed">Completed</option>
+            <option value="cancelled">Cancelled</option>
+            <option value="no-show">No-Show</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Reminder (min before)</label>
+          <select id="f-reminder">
+            <option value="0">None</option>
+            <option value="15">15 min</option>
+            <option value="30">30 min</option>
+            <option value="60">1 hour</option>
+            <option value="1440">1 day</option>
+          </select>
+        </div>
+        <div class="form-group full">
+          <label>Clinical Notes</label>
+          <textarea id="f-notes" placeholder="Clinical notes, pre-procedure instructions, contraindications…"></textarea>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="closeModal('appt-modal')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveAppointment()">Save Appointment</button>
+    </div>
+  </div>
+</div>
+
+<!-- TOAST CONTAINER -->
+<div class="toast-container" id="toast-container"></div>
+
+<script>
+// ══════════════════════════════════════════════
+//  STATE
+// ══════════════════════════════════════════════
+let appointments = JSON.parse(localStorage.getItem('derm_appointments') || '[]');
+let reminders = JSON.parse(localStorage.getItem('derm_reminders') || '[]');
+let editingId = null;
+let calView = 'week';
+let calDate = new Date();
+let reminderTimers = [];
+
+const CATEGORIES = {
+  acne:         { label:'Acne Treatment',    icon:'🧴', color:'#f59e0b' },
+  laser:        { label:'Laser Therapy',     icon:'💡', color:'#8b5cf6' },
+  surgery:      { label:'Surgical',          icon:'🔪', color:'#ef4444' },
+  cosmetic:     { label:'Cosmetic',          icon:'✨', color:'#ec4899' },
+  biopsy:       { label:'Biopsy',            icon:'🔬', color:'#3b82f6' },
+  phototherapy: { label:'Phototherapy',      icon:'☀️', color:'#f97316' },
+  consultation: { label:'Consultation',      icon:'📋', color:'#10b981' },
+  followup:     { label:'Follow-Up',         icon:'🔄', color:'#6366f1' },
+  wound:        { label:'Wound Care',        icon:'🩹', color:'#dc2626' },
+  other:        { label:'Other',             icon:'📌', color:'#6b7280' },
+};
+
+const TEMPLATES = [
+  { name:'Acne Consult',     category:'acne',        procedure:'Topical retinoid + benzoyl peroxide counselling', diagnosis:'Acne vulgaris', duration:30, icon:'🧴' },
+  { name:'CO2 Laser',        category:'laser',       procedure:'Fractional CO2 laser resurfacing', diagnosis:'Photoaging / scarring', duration:60, icon:'💡' },
+  { name:'Skin Biopsy',      category:'biopsy',      procedure:'Punch biopsy for histopathology', diagnosis:'Suspicious lesion', duration:30, icon:'🔬' },
+  { name:'Mole Removal',     category:'surgery',     procedure:'Shave excision / elliptical excision', diagnosis:'Melanocytic nevus', duration:45, icon:'🔪' },
+  { name:'Botox/Filler',     category:'cosmetic',    procedure:'Botulinum toxin A injection', diagnosis:'Dynamic facial rhytids', duration:30, icon:'✨' },
+  { name:'Patch Test',       category:'consultation',procedure:'Patch testing (TRUE Test)', diagnosis:'Allergic contact dermatitis', duration:60, icon:'🩺' },
+  { name:'Phototherapy',     category:'phototherapy',procedure:'Narrowband UVB phototherapy', diagnosis:'Psoriasis / Vitiligo', duration:20, icon:'☀️' },
+  { name:'Wound Dressing',   category:'wound',       procedure:'Wound assessment & dressing change', diagnosis:'Post-operative wound', duration:20, icon:'🩹' },
+  { name:'Chemical Peel',    category:'cosmetic',    procedure:'Medium-depth TCA peel 25%', diagnosis:'Melasma / pigmentation', duration:45, icon:'🧪' },
+  { name:'Follow-Up',        category:'followup',    procedure:'Post-treatment follow-up evaluation', diagnosis:'As per primary visit', duration:15, icon:'🔄' },
+];
+
+// ══════════════════════════════════════════════
+//  UTILS
+// ══════════════════════════════════════════════
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2); }
+function save() {
+  localStorage.setItem('derm_appointments', JSON.stringify(appointments));
+  localStorage.setItem('derm_reminders', JSON.stringify(reminders));
+}
+function fmt(date) { return new Date(date).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}); }
+function fmtTime(t) {
+  const [h, m] = t.split(':');
+  const ampm = +h >= 12 ? 'PM' : 'AM';
+  return `${(+h%12)||12}:${m} ${ampm}`;
+}
+function todayStr() { return new Date().toISOString().split('T')[0]; }
+
+function showToast(msg, type='info') {
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.innerHTML = `<span>${{success:'✅',error:'❌',info:'ℹ️',warning:'⚠️'}[type]||'📢'}</span><span style="flex:1">${msg}</span><button onclick="this.parentElement.remove()" style="background:none;border:none;cursor:pointer;color:var(--text3)">×</button>`;
+  document.getElementById('toast-container').appendChild(el);
+  setTimeout(() => el.remove(), 4000);
+}
+
+// ══════════════════════════════════════════════
+//  VIEW MANAGEMENT
+// ══════════════════════════════════════════════
+function showView(v) {
+  document.querySelectorAll('.view').forEach(el => el.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+  document.getElementById('view-' + v).classList.add('active');
+  document.querySelector(`[data-view="${v}"]`)?.classList.add('active');
+  if (v === 'dashboard') renderDashboard();
+  if (v === 'calendar') renderCalendar();
+  if (v === 'appointments') renderAppointments();
+  if (v === 'reminders') renderReminders();
+  if (v === 'patients') renderPatients();
+  if (v === 'analytics') renderAnalytics();
+}
+
+// ══════════════════════════════════════════════
+//  MODAL
+// ══════════════════════════════════════════════
+function openAddModal(appt, fromTemplate) {
+  editingId = appt?.id || null;
+  document.getElementById('modal-title').textContent = appt ? 'Edit Appointment' : 'New Appointment';
+  document.getElementById('f-patient').value   = appt?.patientName || fromTemplate?.patient || '';
+  document.getElementById('f-pid').value        = appt?.patientId || '';
+  document.getElementById('f-date').value       = appt?.date || todayStr();
+  document.getElementById('f-time').value       = appt?.time || '09:00';
+  document.getElementById('f-duration').value   = appt?.duration || fromTemplate?.duration || 30;
+  document.getElementById('f-category').value   = appt?.category || fromTemplate?.category || 'consultation';
+  document.getElementById('f-diagnosis').value  = appt?.diagnosis || fromTemplate?.diagnosis || '';
+  document.getElementById('f-procedure').value  = appt?.procedure || fromTemplate?.procedure || '';
+  document.getElementById('f-doctor').value     = appt?.doctor || '';
+  document.getElementById('f-priority').value   = appt?.priority || 'medium';
+  document.getElementById('f-status').value     = appt?.status || 'scheduled';
+  document.getElementById('f-reminder').value   = appt?.reminderBefore || 0;
+  document.getElementById('f-notes').value      = appt?.notes || '';
+  document.getElementById('appt-modal').classList.add('open');
+}
+function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+function saveAppointment() {
+  const patient = document.getElementById('f-patient').value.trim();
+  const date = document.getElementById('f-date').value;
+  const time = document.getElementById('f-time').value;
+  if (!patient || !date || !time) { showToast('Patient name, date and time are required.', 'error'); return; }
+
+  const appt = {
+    id:          editingId || uid(),
+    patientName: patient,
+    patientId:   document.getElementById('f-pid').value.trim(),
+    date, time,
+    duration:    +document.getElementById('f-duration').value,
+    category:    document.getElementById('f-category').value,
+    diagnosis:   document.getElementById('f-diagnosis').value.trim(),
+    procedure:   document.getElementById('f-procedure').value.trim(),
+    doctor:      document.getElementById('f-doctor').value.trim(),
+    priority:    document.getElementById('f-priority').value,
+    status:      document.getElementById('f-status').value,
+    reminderBefore: +document.getElementById('f-reminder').value,
+    notes:       document.getElementById('f-notes').value.trim(),
+    createdAt:   editingId ? (appointments.find(a=>a.id===editingId)?.createdAt || Date.now()) : Date.now(),
+  };
+
+  if (editingId) {
+    const i = appointments.findIndex(a => a.id === editingId);
+    appointments[i] = appt;
+    showToast('Appointment updated!', 'success');
+  } else {
+    appointments.push(appt);
+    showToast('Appointment booked!', 'success');
+  }
+
+  if (appt.reminderBefore > 0) scheduleReminder(appt);
+  save();
+  closeModal('appt-modal');
+  renderDashboard();
+  renderAppointments();
+}
+
+function deleteAppointment(id) {
+  if (!confirm('Delete this appointment?')) return;
+  appointments = appointments.filter(a => a.id !== id);
+  save();
+  renderAppointments();
+  renderDashboard();
+  showToast('Appointment deleted.', 'warning');
+}
+
+function markStatus(id, status) {
+  const a = appointments.find(a => a.id === id);
+  if (a) { a.status = status; save(); renderAppointments(); renderDashboard(); showToast(`Marked as ${status}`, 'success'); }
+}
+
+// ══════════════════════════════════════════════
+//  DASHBOARD
+// ══════════════════════════════════════════════
+function renderDashboard() {
+  const today = todayStr();
+  document.getElementById('today-date-display').textContent = new Date().toLocaleDateString('en-US',{weekday:'long',year:'numeric',month:'long',day:'numeric'});
+
+  const todayAppts  = appointments.filter(a => a.date === today);
+  const weekStart   = getWeekStart(new Date());
+  const weekAppts   = appointments.filter(a => { const d=new Date(a.date+'T00:00'); return d>=weekStart && d<new Date(weekStart.getTime()+7*86400000); });
+  const completed   = appointments.filter(a => a.status==='completed').length;
+  const pending     = appointments.filter(a => a.status==='scheduled').length;
+
+  document.getElementById('stats-grid').innerHTML = [
+    {icon:'📅',color:'#eef2ff',ic:'#4f46e5', value:todayAppts.length,  label:"Today's Appointments", change:''},
+    {icon:'🗓',color:'#fef3c7',ic:'#d97706', value:weekAppts.length,   label:'This Week',            change:''},
+    {icon:'✅',color:'#d1fae5',ic:'#059669', value:completed,           label:'Completed',            change:''},
+    {icon:'⏳',color:'#dbeafe',ic:'#2563eb', value:pending,             label:'Pending',              change:''},
+  ].map(s=>`<div class="stat-card"><div class="stat-icon" style="background:${s.color};color:${s.ic}">${s.icon}</div><div class="stat-info"><div class="value" style="color:${s.ic}">${s.value}</div><div class="label">${s.label}</div></div></div>`).join('');
+
+  // Today timeline
+  const tl = document.getElementById('today-timeline');
+  if (!todayAppts.length) { tl.innerHTML='<p style="color:var(--text3);text-align:center;padding:24px">No appointments today</p>'; }
+  else {
+    const sorted = [...todayAppts].sort((a,b)=>a.time.localeCompare(b.time));
+    tl.innerHTML = `<div class="timeline">${sorted.map(a=>`
+      <div class="timeline-item priority-${a.priority}">
+        <div class="timeline-time">${fmtTime(a.time)}</div>
+        <div class="timeline-dot" style="background:${CATEGORIES[a.category]?.color||'#6b7280'}"></div>
+        <div class="timeline-content">
+          <div class="timeline-patient">${a.patientName} <span class="status-badge status-${a.status.replace('-','')}">${a.status}</span></div>
+          <div class="timeline-detail">${CATEGORIES[a.category]?.icon||''} ${a.procedure||a.category} · ${a.duration}min${a.diagnosis?' · '+a.diagnosis:''}</div>
+          ${a.notes?`<div class="timeline-detail" style="margin-top:2px;font-style:italic">📝 ${a.notes.slice(0,80)}</div>`:''}
+        </div>
+        <div class="flex gap-2">
+          <button class="btn btn-sm btn-success" onclick="markStatus('${a.id}','completed')">✓</button>
+          <button class="btn btn-sm btn-outline" onclick="openAddModal(${JSON.stringify(a).replace(/"/g,'&quot;')})">✏️</button>
+        </div>
+      </div>`).join('')}</div>`;
+  }
+
+  // Templates
+  document.getElementById('templates-panel').innerHTML = `<div class="templates-grid">${TEMPLATES.map(t=>`
+    <div class="template-card" onclick='useTemplate(${JSON.stringify(t)})'>
+      <div class="t-icon">${t.icon}</div>
+      <div class="t-name">${t.name}</div>
+      <div class="t-duration">${t.duration} min</div>
+    </div>`).join('')}</div>`;
+}
+
+function useTemplate(t) {
+  openAddModal(null, { category:t.category, procedure:t.procedure, diagnosis:t.diagnosis, duration:t.duration });
+}
+
+// ══════════════════════════════════════════════
+//  APPOINTMENTS TABLE
+// ══════════════════════════════════════════════
+function renderAppointments(list) {
+  const all = list || appointments;
+  document.getElementById('appt-count-label').textContent = `${all.length} appointment${all.length!==1?'s':''}`;
+  const sorted = [...all].sort((a,b)=>(`${a.date}T${a.time}`).localeCompare(`${b.date}T${b.time}`));
+  document.getElementById('appointments-tbody').innerHTML = sorted.map(a=>`
+    <tr>
+      <td><strong>${fmt(a.date+'T12:00')}</strong><br><span style="color:var(--text3);font-size:.8rem">${fmtTime(a.time)} · ${a.duration}min</span></td>
+      <td><strong>${a.patientName}</strong>${a.patientId?`<br><span style="color:var(--text3);font-size:.75rem">${a.patientId}</span>`:''}</td>
+      <td style="max-width:180px;white-space:normal;font-size:.82rem">${a.diagnosis||'—'}</td>
+      <td style="max-width:180px;white-space:normal;font-size:.82rem">${a.procedure||'—'}</td>
+      <td><span class="badge badge-${a.category}">${CATEGORIES[a.category]?.icon||''} ${CATEGORIES[a.category]?.label||a.category}</span></td>
+      <td><span class="priority-dot p-${a.priority}"></span> ${a.priority}</td>
+      <td><span class="status-badge status-${a.status.replace('-','')}">${a.status}</span></td>
+      <td>
+        <div class="flex gap-2">
+          <button class="btn btn-sm btn-success tooltip" data-tip="Complete" onclick="markStatus('${a.id}','completed')">✓</button>
+          <button class="btn btn-sm btn-outline tooltip" data-tip="Edit" onclick='openAddModal(${JSON.stringify(a).replace(/"/g,'&quot;')})'>✏️</button>
+          <button class="btn btn-sm btn-danger tooltip" data-tip="Delete" onclick="deleteAppointment('${a.id}')">🗑</button>
+        </div>
+      </td>
+    </tr>`).join('') || '<tr><td colspan="8" style="text-align:center;color:var(--text3);padding:32px">No appointments found</td></tr>';
+}
+
+function filterAppointments() {
+  const q = document.getElementById('search-input').value.toLowerCase();
+  const status = document.getElementById('filter-status').value;
+  const cat = document.getElementById('filter-category').value;
+  const date = document.getElementById('filter-date').value;
+  const filtered = appointments.filter(a=>{
+    const matchQ = !q || [a.patientName,a.diagnosis,a.procedure,a.notes].join(' ').toLowerCase().includes(q);
+    const matchS = !status || a.status === status;
+    const matchC = !cat || a.category === cat;
+    const matchD = !date || a.date === date;
+    return matchQ && matchS && matchC && matchD;
+  });
+  renderAppointments(filtered);
+}
+
+// ══════════════════════════════════════════════
+//  CALENDAR
+// ══════════════════════════════════════════════
+function setCalView(v) {
+  calView = v;
+  document.getElementById('btn-week').classList.toggle('active', v==='week');
+  document.getElementById('btn-month').classList.toggle('active', v==='month');
+  renderCalendar();
+}
+function calPrev() { if(calView==='week') calDate=new Date(calDate.getTime()-7*86400000); else { calDate.setMonth(calDate.getMonth()-1); } renderCalendar(); }
+function calNext() { if(calView==='week') calDate=new Date(calDate.getTime()+7*86400000); else { calDate.setMonth(calDate.getMonth()+1); } renderCalendar(); }
+function calToday() { calDate=new Date(); renderCalendar(); }
+
+function getWeekStart(d) {
+  const s = new Date(d);
+  const day = s.getDay();
+  s.setDate(s.getDate() - day);
+  s.setHours(0,0,0,0);
+  return s;
+}
+
+function renderCalendar() {
+  if (calView === 'week') renderWeek();
+  else renderMonth();
+  renderHeatmap();
+}
+
+function renderWeek() {
+  const ws = getWeekStart(calDate);
+  const days = Array.from({length:7},(_,i)=>{ const d=new Date(ws); d.setDate(d.getDate()+i); return d; });
+  const todayStr_ = todayStr();
+  document.getElementById('cal-title').textContent = `${days[0].toLocaleDateString('en-US',{month:'short',day:'numeric'})} – ${days[6].toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}`;
+
+  const hours = Array.from({length:12},(_,i)=>i+8); // 8am-7pm
+  const dayNames = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+
+  let html = `<div class="week-grid" style="max-height:520px;overflow-y:auto;">
+    <div class="week-header">
+      <div class="week-header-cell" style="font-size:.7rem">TIME</div>
+      ${days.map(d=>{
+        const ds=d.toISOString().split('T')[0];
+        const isToday=ds===todayStr_;
+        return `<div class="week-header-cell ${isToday?'today-col':''}">
+          <div style="font-size:.7rem;font-weight:700">${dayNames[d.getDay()]}</div>
+          <div style="font-size:1.1rem;font-weight:800">${d.getDate()}</div>
+        </div>`;
+      }).join('')}
+    </div>
+    <div class="week-time-col">
+      ${hours.map(h=>`<div class="week-time-slot">${h}:00</div>`).join('')}
+    </div>
+    ${days.map(d=>{
+      const ds=d.toISOString().split('T')[0];
+      const dayAppts=appointments.filter(a=>a.date===ds);
+      return `<div class="week-day-col">
+        ${hours.map(h=>{
+          const slotAppts=dayAppts.filter(a=>+a.time.split(':')[0]===h);
+          return `<div class="week-hour-slot" onclick="quickAddAt('${ds}','${String(h).padStart(2,'0')}:00')" title="Click to add">
+            ${slotAppts.map(a=>`
+              <div class="week-appt" style="background:${CATEGORIES[a.category]?.color||'#6b7280'};height:${Math.min(a.duration*1,56)}px"
+                   onclick="event.stopPropagation();openAddModal(${JSON.stringify(a).replace(/"/g,'&quot;')})" title="${a.patientName} · ${a.procedure}">
+                ${a.patientName.split(' ')[0]}
+              </div>`).join('')}
+          </div>`;
+        }).join('')}
+      </div>`;
+    }).join('')}
+  </div>`;
+  document.getElementById('cal-body').innerHTML = html;
+}
+
+function renderMonth() {
+  const year=calDate.getFullYear(), month=calDate.getMonth();
+  document.getElementById('cal-title').textContent = new Date(year,month,1).toLocaleDateString('en-US',{month:'long',year:'numeric'});
+  const firstDay = new Date(year,month,1).getDay();
+  const daysInMonth = new Date(year,month+1,0).getDate();
+  const today = new Date(); const todayStr_=todayStr();
+  const dayNames=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  let html=`<div class="month-grid">${dayNames.map(d=>`<div class="month-day-header">${d}</div>`).join('')}`;
+  // Leading blank cells
+  for(let i=0;i<firstDay;i++) html+=`<div class="month-day other-month"></div>`;
+  for(let d=1;d<=daysInMonth;d++){
+    const ds=`${year}-${String(month+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    const da=appointments.filter(a=>a.date===ds);
+    const isToday=ds===todayStr_;
+    const heat=da.length===0?0:da.length===1?1:da.length<=3?2:da.length<=5?3:4;
+    html+=`<div class="month-day ${isToday?'today':''}" onclick="quickAddAt('${ds}','09:00')">
+      <div class="day-num">${d}</div>
+      ${da.length?`<div class="heat-dot" style="background:${['transparent','#c7d2fe','#818cf8','#6366f1','#4338ca'][heat]}"></div>`:''}
+      ${da.slice(0,3).map(a=>`<div class="cal-event" style="background:${CATEGORIES[a.category]?.color||'#6b7280'}"
+          onclick="event.stopPropagation();openAddModal(${JSON.stringify(a).replace(/"/g,'&quot;')})" title="${a.patientName}">
+          ${a.patientName.split(' ')[0]} ${fmtTime(a.time)}
+        </div>`).join('')}
+      ${da.length>3?`<div style="font-size:.7rem;color:var(--text3)">+${da.length-3} more</div>`:''}
+    </div>`;
+  }
+  html+='</div>';
+  document.getElementById('cal-body').innerHTML = html;
+}
+
+function renderHeatmap() {
+  const now = new Date();
+  const yearStart = new Date(now.getFullYear(), 0, 1);
+  const days = Math.ceil((now - yearStart) / 86400000) + 1;
+  const counts = {};
+  appointments.forEach(a=>{ counts[a.date]=(counts[a.date]||0)+1; });
+  let html='<div class="heatmap-grid">';
+  // Pad start
+  const startDay = yearStart.getDay();
+  for(let i=0;i<startDay;i++) html+=`<div class="heatmap-cell heat-0"></div>`;
+  for(let i=0;i<days;i++){
+    const d=new Date(yearStart.getTime()+i*86400000);
+    const ds=d.toISOString().split('T')[0];
+    const cnt=counts[ds]||0;
+    const h=cnt===0?0:cnt===1?1:cnt<=3?2:cnt<=5?3:4;
+    html+=`<div class="heatmap-cell heat-${h}" title="${ds}: ${cnt} appointment${cnt!==1?'s':''}" onclick="calDate=new Date('${ds}');setCalView('day-jump')"></div>`;
+  }
+  html+='</div>';
+  document.getElementById('heatmap-container').innerHTML = html;
+}
+
+function quickAddAt(date, time) {
+  openAddModal(null, null);
+  setTimeout(()=>{ document.getElementById('f-date').value=date; document.getElementById('f-time').value=time; },50);
+}
+
+// ══════════════════════════════════════════════
+//  REMINDERS
+// ══════════════════════════════════════════════
+function requestNotifPermission() {
+  if (!('Notification' in window)) { showToast('Notifications not supported in this browser.', 'warning'); return; }
+  Notification.requestPermission().then(p => showToast(p==='granted'?'Notifications enabled! ✅':'Permission denied.', p==='granted'?'success':'error'));
+}
+
+function scheduleReminder(appt) {
+  const apptTime = new Date(`${appt.date}T${appt.time}`);
+  const fireAt = new Date(apptTime.getTime() - appt.reminderBefore * 60000);
+  const delay = fireAt.getTime() - Date.now();
+  if (delay <= 0) return;
+  const t = setTimeout(()=>{
+    showToast(`⏰ Reminder: ${appt.patientName} at ${fmtTime(appt.time)} — ${appt.procedure||appt.category}`, 'warning');
+    if (Notification.permission === 'granted') {
+      new Notification('DermScheduler Reminder', { body:`${appt.patientName} · ${appt.procedure||appt.category} at ${fmtTime(appt.time)}`, icon:'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y=".9em" font-size="90">🔬</text></svg>' });
+    }
+  }, delay);
+  reminderTimers.push(t);
+}
+
+function addReminder() {
+  const apptId = document.getElementById('reminder-appt-select').value;
+  const before = +document.getElementById('reminder-before').value;
+  const note = document.getElementById('reminder-note').value.trim();
+  if (!apptId) { showToast('Please select an appointment.', 'error'); return; }
+  const appt = appointments.find(a=>a.id===apptId);
+  if (!appt) return;
+  const r = { id:uid(), apptId, before, note, createdAt:Date.now() };
+  reminders.push(r);
+  save();
+  scheduleReminder({...appt, reminderBefore:before});
+  renderReminders();
+  showToast(`Reminder set for ${appt.patientName}`, 'success');
+}
+
+function renderReminders() {
+  const sel = document.getElementById('reminder-appt-select');
+  sel.innerHTML = appointments.filter(a=>a.status==='scheduled').map(a=>`<option value="${a.id}">${a.patientName} — ${fmt(a.date+'T12:00')} ${fmtTime(a.time)}</option>`).join('') || '<option>No scheduled appointments</option>';
+
+  const list = document.getElementById('reminders-list');
+  if (!reminders.length) { list.innerHTML='<p style="color:var(--text3);text-align:center;padding:20px">No reminders set</p>'; return; }
+  list.innerHTML = reminders.map(r=>{
+    const appt=appointments.find(a=>a.id===r.apptId);
+    return `<div class="reminder-item">
+      <span class="reminder-icon">🔔</span>
+      <div class="reminder-body">
+        <div class="reminder-title">${appt?.patientName||'Unknown'}</div>
+        <div class="reminder-time">${appt?`${fmt(appt.date+'T12:00')} ${fmtTime(appt.time)}`:'—'} · ${r.before}min before${r.note?' · '+r.note:''}</div>
+      </div>
+      <button class="btn btn-sm btn-danger" onclick="deleteReminder('${r.id}')">🗑</button>
+    </div>`;
+  }).join('');
+}
+
+function deleteReminder(id) {
+  reminders = reminders.filter(r=>r.id!==id);
+  save();
+  renderReminders();
+}
+
+// ══════════════════════════════════════════════
+//  PATIENT HISTORY
+// ══════════════════════════════════════════════
+function renderPatients() {
+  const names = [...new Set(appointments.map(a=>a.patientName))].sort();
+  document.getElementById('patient-list').innerHTML = names.map(n=>`
+    <div style="padding:10px 12px;border-radius:var(--radius-sm);cursor:pointer;border:1px solid var(--border);margin-bottom:8px;transition:all .2s"
+         onmouseover="this.style.background='var(--accent-light)'" onmouseout="this.style.background=''"
+         onclick="showPatientHistory('${n.replace(/'/g,"\\'")}')">
+      <strong>${n}</strong>
+      <span style="float:right;font-size:.75rem;color:var(--text3)">${appointments.filter(a=>a.patientName===n).length} visits</span>
+    </div>`).join('') || '<p style="color:var(--text3)">No patients yet</p>';
+}
+
+function searchPatient() {
+  const q = document.getElementById('patient-search').value.toLowerCase();
+  const names = [...new Set(appointments.map(a=>a.patientName))].filter(n=>n.toLowerCase().includes(q)).sort();
+  document.getElementById('patient-list').innerHTML = names.map(n=>`
+    <div style="padding:10px 12px;border-radius:var(--radius-sm);cursor:pointer;border:1px solid var(--border);margin-bottom:8px;transition:all .2s"
+         onmouseover="this.style.background='var(--accent-light)'" onmouseout="this.style.background=''"
+         onclick="showPatientHistory('${n.replace(/'/g,"\\'")}')">
+      <strong>${n}</strong>
+      <span style="float:right;font-size:.75rem;color:var(--text3)">${appointments.filter(a=>a.patientName===n).length} visits</span>
+    </div>`).join('') || '<p style="color:var(--text3)">No match</p>';
+}
+
+function showPatientHistory(name) {
+  const pAppts = appointments.filter(a=>a.patientName===name).sort((a,b)=>(`${a.date}T${a.time}`).localeCompare(`${b.date}T${b.time}`));
+  document.getElementById('patient-history-title').textContent = `${name} — ${pAppts.length} visit${pAppts.length!==1?'s':''}`;
+  document.getElementById('patient-history-body').innerHTML = `
+    <div style="margin-bottom:12px;display:flex;gap:8px;">
+      <button class="btn btn-sm btn-primary" onclick="generatePatientHistoryPDF('${name}')">📄 Export PDF</button>
+    </div>
+    <div class="history-timeline">
+      ${pAppts.map(a=>`
+        <div class="history-item">
+          <div class="history-date">${fmt(a.date+'T12:00')} · ${fmtTime(a.time)}</div>
+          <div class="history-proc"><span style="color:${CATEGORIES[a.category]?.color||'#6b7280'}">${CATEGORIES[a.category]?.icon||''}</span> ${a.procedure||a.category} <span class="status-badge status-${a.status.replace('-','')}">${a.status}</span></div>
+          ${a.diagnosis?`<div class="history-diag">Dx: ${a.diagnosis}</div>`:''}
+          ${a.notes?`<div class="history-diag" style="font-style:italic">📝 ${a.notes}</div>`:''}
+        </div>`).join('')}
+    </div>`;
+}
+
+// ══════════════════════════════════════════════
+//  ANALYTICS
+// ══════════════════════════════════════════════
+function renderAnalytics() {
+  // Weekly bar chart
+  const ws = getWeekStart(new Date());
+  const days=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  const weekCounts = days.map((_,i)=>{
+    const d=new Date(ws); d.setDate(d.getDate()+i);
+    const ds=d.toISOString().split('T')[0];
+    return { day:days[i], count:appointments.filter(a=>a.date===ds).length };
+  });
+  const maxW = Math.max(...weekCounts.map(c=>c.count),1);
+  document.getElementById('weekly-bar-chart').innerHTML = weekCounts.map(c=>`
+    <div class="bar-col">
+      <div class="bar-val">${c.count||''}</div>
+      <div class="bar" style="height:${(c.count/maxW)*90}px"></div>
+      <div class="bar-label">${c.day}</div>
+    </div>`).join('');
+
+  // Procedure donut
+  const catCounts = {};
+  appointments.forEach(a=>{ catCounts[a.category]=(catCounts[a.category]||0)+1; });
+  const total = appointments.length || 1;
+  const canvas = document.getElementById('donut-canvas');
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0,0,120,120);
+  let startAngle = -Math.PI/2;
+  const entries = Object.entries(catCounts).sort((a,b)=>b[1]-a[1]);
+  entries.forEach(([cat,cnt])=>{
+    const slice=(cnt/total)*2*Math.PI;
+    ctx.beginPath(); ctx.moveTo(60,60);
+    ctx.arc(60,60,55,startAngle,startAngle+slice);
+    ctx.fillStyle=CATEGORIES[cat]?.color||'#6b7280';
+    ctx.fill(); startAngle+=slice;
+  });
+  // Donut hole
+  ctx.beginPath(); ctx.arc(60,60,28,0,2*Math.PI); ctx.fillStyle='var(--surface)'; ctx.fill();
+  ctx.fillStyle='var(--text)'; ctx.font='bold 14px sans-serif'; ctx.textAlign='center'; ctx.fillText(appointments.length,60,65);
+
+  document.getElementById('procedure-legend').innerHTML = entries.slice(0,6).map(([cat,cnt])=>`
+    <div class="legend-item">
+      <div class="legend-dot" style="background:${CATEGORIES[cat]?.color||'#6b7280'}"></div>
+      ${CATEGORIES[cat]?.label||cat} <strong style="margin-left:auto;padding-left:8px">${cnt}</strong>
+    </div>`).join('');
+
+  // Status distribution
+  const statuses = {scheduled:0,completed:0,cancelled:0,'no-show':0};
+  appointments.forEach(a=>{ statuses[a.status]=(statuses[a.status]||0)+1; });
+  document.getElementById('status-distribution').innerHTML = Object.entries(statuses).map(([s,c])=>`
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
+      <div style="width:90px;font-size:.8rem;font-weight:600;color:var(--text2)">${s}</div>
+      <div style="flex:1;background:var(--surface2);border-radius:999px;height:10px;overflow:hidden">
+        <div style="width:${(c/total)*100}%;height:100%;background:${{scheduled:'#3b82f6',completed:'#10b981',cancelled:'#ef4444','no-show':'#6b7280'}[s]};border-radius:999px;transition:width .5s"></div>
+      </div>
+      <div style="width:24px;font-size:.8rem;font-weight:700;text-align:right">${c}</div>
+    </div>`).join('');
+
+  // Busiest days
+  const dayCounts = {};
+  appointments.forEach(a=>{ dayCounts[a.date]=(dayCounts[a.date]||0)+1; });
+  const busiest = Object.entries(dayCounts).sort((a,b)=>b[1]-a[1]).slice(0,5);
+  document.getElementById('busiest-days').innerHTML = busiest.length?busiest.map(([d,c])=>`
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
+      <div style="font-size:.8rem;color:var(--text2);width:120px">${fmt(d+'T12:00')}</div>
+      <div style="flex:1;background:var(--surface2);border-radius:999px;height:10px">
+        <div style="width:${(c/busiest[0][1])*100}%;height:100%;background:var(--accent);border-radius:999px"></div>
+      </div>
+      <strong style="font-size:.8rem">${c}</strong>
+    </div>`).join(''):'<p style="color:var(--text3)">No data yet</p>';
+}
+
+// ══════════════════════════════════════════════
+//  PDF GENERATION
+// ══════════════════════════════════════════════
+function getApptsForPDF() {
+  const type = document.getElementById('pdf-type').value;
+  const date = document.getElementById('pdf-date').value || todayStr();
+  const patientName = document.getElementById('pdf-patient-name').value.trim().toLowerCase();
+
+  if (type === 'daily') return { list: appointments.filter(a=>a.date===date), title:`Daily Schedule — ${fmt(date+'T12:00')}` };
+  if (type === 'weekly') {
+    const ws = getWeekStart(new Date(date+'T12:00'));
+    const we = new Date(ws.getTime()+7*86400000);
+    const list = appointments.filter(a=>{ const d=new Date(a.date+'T12:00'); return d>=ws&&d<we; });
+    return { list, title:`Weekly Schedule — ${ws.toLocaleDateString('en-US',{month:'short',day:'numeric'})} to ${new Date(we.getTime()-86400000).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}` };
+  }
+  if (type === 'monthly') {
+    const [y,m] = date.split('-');
+    const list = appointments.filter(a=>a.date.startsWith(`${y}-${m}`));
+    return { list, title:`Monthly Schedule — ${new Date(+y,+m-1,1).toLocaleDateString('en-US',{month:'long',year:'numeric'})}` };
+  }
+  if (type === 'patient') {
+    const list = appointments.filter(a=>a.patientName.toLowerCase().includes(patientName));
+    return { list, title:`Patient History — ${document.getElementById('pdf-patient-name').value||'All Patients'}` };
+  }
+  return { list: appointments, title:'All Appointments' };
+}
+
+document.getElementById('pdf-type').addEventListener('change', function() {
+  document.getElementById('pdf-patient-group').style.display = this.value==='patient'?'block':'none';
+});
+
+function buildPDFTable(list) {
+  const cols = [];
+  const headers = [];
+  if (document.getElementById('col-time').checked) { cols.push('time'); headers.push('Time'); }
+  cols.push('date'); headers.push('Date');
+  if (document.getElementById('col-patient').checked) { cols.push('patientName'); headers.push('Patient'); }
+  if (document.getElementById('col-diagnosis').checked) { cols.push('diagnosis'); headers.push('Diagnosis'); }
+  if (document.getElementById('col-procedure').checked) { cols.push('procedure'); headers.push('Procedure'); }
+  if (document.getElementById('col-status').checked) { cols.push('status'); headers.push('Status'); }
+  if (document.getElementById('col-priority').checked) { cols.push('priority'); headers.push('Priority'); }
+  if (document.getElementById('col-notes').checked) { cols.push('notes'); headers.push('Notes'); }
+
+  const sorted = [...list].sort((a,b)=>(`${a.date}T${a.time}`).localeCompare(`${b.date}T${b.time}`));
+  const rows = sorted.map(a=>cols.map(c=>{
+    if (c==='time') return fmtTime(a.time);
+    if (c==='date') return fmt(a.date+'T12:00');
+    return a[c]||'—';
+  }));
+  return { headers, rows };
+}
+
+function generatePDF() {
+  if (!window.jspdf || !window.jspdf.jsPDF) { showToast('PDF library still loading — please try again in a moment.', 'warning'); return; }
+  try {
+    const { jsPDF } = window.jspdf;
+    const clinic = document.getElementById('pdf-clinic').value || 'Dermatology Practice';
+    const { list, title } = getApptsForPDF();
+    const { headers, rows } = buildPDFTable(list);
+
+    const doc = new jsPDF({ orientation:'landscape', unit:'mm', format:'a4' });
+    const pageW = doc.internal.pageSize.getWidth();
+
+    doc.setFillColor(79, 70, 229);
+    doc.rect(0, 0, pageW, 28, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(16); doc.setFont('helvetica','bold');
+    doc.text(clinic, 14, 12);
+    doc.setFontSize(10); doc.setFont('helvetica','normal');
+    doc.text(title, 14, 20);
+    doc.text(`Generated: ${new Date().toLocaleString()}  ·  Total: ${list.length} appointment${list.length!==1?'s':''}`, pageW-14, 20, { align:'right' });
+
+    doc.autoTable({
+      head: [headers],
+      body: rows,
+      startY: 34,
+      theme: 'striped',
+      headStyles: { fillColor:[79,70,229], textColor:255, fontStyle:'bold', fontSize:9 },
+      bodyStyles: { fontSize:8, textColor:[30,30,30] },
+      alternateRowStyles: { fillColor:[238,242,255] },
+      styles: { cellPadding:3, overflow:'linebreak' },
+      columnStyles: { 0:{ cellWidth:22 }, 1:{ cellWidth:28 } },
+      didDrawPage: () => {
+        const pg = doc.internal.getCurrentPageInfo().pageNumber;
+        const total = doc.internal.getNumberOfPages();
+        doc.setFontSize(8); doc.setTextColor(150);
+        doc.text(`Page ${pg} of ${total}`, pageW/2, doc.internal.pageSize.getHeight()-6, {align:'center'});
+        doc.text('DermScheduler Pro — Confidential Medical Record', 14, doc.internal.pageSize.getHeight()-6);
+      }
+    });
+
+    const finalY = doc.lastAutoTable.finalY + 16;
+    const ph = doc.internal.pageSize.getHeight();
+    if (finalY < ph - 30) {
+      doc.setDrawColor(0); doc.setTextColor(60); doc.setFontSize(8);
+      doc.line(14, finalY+10, 90, finalY+10);
+      doc.text("Physician Signature", 14, finalY+14);
+      doc.line(120, finalY+10, 196, finalY+10);
+      doc.text("Date", 120, finalY+14);
+    }
+
+    doc.save(`${title.replace(/[^a-z0-9]/gi,'_')}.pdf`);
+    showToast('PDF downloaded!', 'success');
+    updatePDFPreview(list, title);
+  } catch(e) {
+    console.error('PDF error:', e);
+    showToast('PDF export failed — using print dialog instead.', 'warning');
+    window.print();
+  }
+}
+
+function updatePDFPreview(list, title) {
+  const sorted = [...list].sort((a,b)=>(`${a.date}T${a.time}`).localeCompare(`${b.date}T${b.time}`));
+  document.getElementById('pdf-preview-body').innerHTML = `
+    <div style="border:2px solid var(--accent);border-radius:8px;overflow:hidden">
+      <div style="background:var(--accent);color:white;padding:10px 14px">
+        <strong>Dermatology Practice</strong><br>
+        <span style="font-size:.8rem">${title} · ${list.length} records</span>
+      </div>
+      <table style="width:100%;font-size:.78rem;border-collapse:collapse">
+        <tr style="background:var(--surface2)"><th style="padding:6px 8px;text-align:left">Date/Time</th><th>Patient</th><th>Diagnosis</th><th>Procedure</th><th>Status</th></tr>
+        ${sorted.slice(0,10).map((a,i)=>`<tr style="background:${i%2?'var(--surface2)':'var(--surface)'}">
+          <td style="padding:5px 8px">${fmt(a.date+'T12:00')}<br><small>${fmtTime(a.time)}</small></td>
+          <td style="padding:5px 8px">${a.patientName}</td>
+          <td style="padding:5px 8px;font-size:.75rem">${(a.diagnosis||'—').slice(0,30)}</td>
+          <td style="padding:5px 8px;font-size:.75rem">${(a.procedure||'—').slice(0,30)}</td>
+          <td style="padding:5px 8px"><span class="status-badge status-${a.status.replace('-','')}">${a.status}</span></td>
+        </tr>`).join('')}
+        ${list.length>10?`<tr><td colspan="5" style="padding:8px;text-align:center;color:var(--text3)">+${list.length-10} more rows in PDF…</td></tr>`:''}
+      </table>
+    </div>`;
+}
+
+function generateDailyPDF() {
+  if (!window.jspdf || !window.jspdf.jsPDF) { showToast('PDF library still loading — please try again.', 'warning'); return; }
+  try {
+    const { jsPDF } = window.jspdf;
+    const today = todayStr();
+    const list = appointments.filter(a=>a.date===today).sort((a,b)=>a.time.localeCompare(b.time));
+    const doc = new jsPDF({ unit:'mm', format:'a4' });
+    const pw = doc.internal.pageSize.getWidth();
+
+    doc.setFillColor(79,70,229); doc.rect(0,0,pw,30,'F');
+    doc.setTextColor(255,255,255); doc.setFont('helvetica','bold'); doc.setFontSize(18);
+    doc.text('Dermatology Daily Schedule', pw/2, 14, {align:'center'});
+    doc.setFont('helvetica','normal'); doc.setFontSize(10);
+    doc.text(new Date().toLocaleDateString('en-US',{weekday:'long',year:'numeric',month:'long',day:'numeric'}), pw/2, 22, {align:'center'});
+
+    if (!list.length) {
+      doc.setTextColor(100); doc.setFontSize(12);
+      doc.text('No appointments scheduled for today.', pw/2, 60, {align:'center'});
+    } else {
+      doc.autoTable({
+        head:[['Time','Duration','Patient','Diagnosis','Procedure','Category','Priority','Notes']],
+        body: list.map(a=>[fmtTime(a.time),`${a.duration}min`,a.patientName,a.diagnosis||'—',a.procedure||'—',CATEGORIES[a.category]?.label||a.category,a.priority,a.notes||'—']),
+        startY:36,
+        theme:'striped',
+        headStyles:{fillColor:[79,70,229],textColor:255,fontStyle:'bold',fontSize:8},
+        bodyStyles:{fontSize:8},
+        alternateRowStyles:{fillColor:[238,242,255]},
+        styles:{cellPadding:3,overflow:'linebreak'},
+      });
+    }
+
+    const fy = (doc.lastAutoTable?.finalY||40)+14;
+    doc.setFontSize(7); doc.setTextColor(150);
+    doc.text('DermScheduler Pro · Confidential · ' + new Date().toLocaleString(), pw/2, fy, {align:'center'});
+
+    doc.save(`Daily_Schedule_${today}.pdf`);
+    showToast('Daily PDF downloaded!', 'success');
+  } catch(e) {
+    console.error('PDF error:', e);
+    showToast('PDF export failed — using print dialog instead.', 'warning');
+    window.print();
+  }
+}
+
+function generatePatientHistoryPDF(name) {
+  if (!window.jspdf || !window.jspdf.jsPDF) { showToast('PDF library still loading — please try again.', 'warning'); return; }
+  try {
+    const { jsPDF } = window.jspdf;
+    const list = appointments.filter(a=>a.patientName===name).sort((a,b)=>(`${a.date}T${a.time}`).localeCompare(`${b.date}T${b.time}`));
+    const doc = new jsPDF({ unit:'mm', format:'a4' });
+    const pw = doc.internal.pageSize.getWidth();
+
+    doc.setFillColor(79,70,229); doc.rect(0,0,pw,30,'F');
+    doc.setTextColor(255,255,255); doc.setFont('helvetica','bold'); doc.setFontSize(16);
+    doc.text('Patient History Report', pw/2, 14, {align:'center'});
+    doc.setFont('helvetica','normal'); doc.setFontSize(10);
+    doc.text(name + ` · ${list.length} visit${list.length!==1?'s':''}`, pw/2, 22, {align:'center'});
+
+    doc.autoTable({
+      head:[['Date','Time','Diagnosis','Procedure','Category','Status','Notes']],
+      body: list.map(a=>[fmt(a.date+'T12:00'),fmtTime(a.time),a.diagnosis||'—',a.procedure||'—',CATEGORIES[a.category]?.label||a.category,a.status,a.notes||'—']),
+      startY:36,
+      theme:'striped',
+      headStyles:{fillColor:[79,70,229],textColor:255,fontStyle:'bold',fontSize:8},
+      bodyStyles:{fontSize:8},
+      alternateRowStyles:{fillColor:[238,242,255]},
+      styles:{cellPadding:3,overflow:'linebreak'},
+    });
+
+    const fy = (doc.lastAutoTable?.finalY||40)+14;
+    doc.setFontSize(7); doc.setTextColor(150);
+    doc.text('DermScheduler Pro · Confidential · ' + new Date().toLocaleString(), pw/2, fy, {align:'center'});
+
+    doc.save(`Patient_History_${name.replace(/\s+/g,'_')}.pdf`);
+    showToast('Patient history PDF downloaded!', 'success');
+  } catch(e) {
+    console.error('PDF error:', e);
+    showToast('PDF export failed — using print dialog instead.', 'warning');
+    window.print();
+  }
+}
+
+// ══════════════════════════════════════════════
+//  CSV EXPORT
+// ══════════════════════════════════════════════
+function exportCSV() {
+  const headers = ['Date','Time','Patient','PatientID','Diagnosis','Procedure','Category','Doctor','Priority','Status','Duration','Notes'];
+  const rows = appointments.map(a=>[a.date,a.time,a.patientName,a.patientId,a.diagnosis,a.procedure,a.category,a.doctor,a.priority,a.status,a.duration,a.notes].map(v=>`"${(v||'').replace(/"/g,'""')}"`));
+  const csv = [headers, ...rows].map(r=>r.join(',')).join('\n');
+  const blob = new Blob([csv], {type:'text/csv'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href=url; a.download=`DermAppointments_${todayStr()}.csv`; a.click();
+  showToast('CSV exported!', 'success');
+}
+
+// ══════════════════════════════════════════════
+//  INSTALL (PWA)
+// ══════════════════════════════════════════════
+function installApp() {
+  if (deferredPrompt) {
+    deferredPrompt.prompt();
+    deferredPrompt.userChoice.then(c => {
+      if (c.outcome === 'accepted') showToast('Installing app…', 'success');
+      deferredPrompt = null;
+    });
+  } else {
+    showToast('To install: open in Chrome → menu → "Add to Home Screen"', 'info');
+  }
+}
+
+// ══════════════════════════════════════════════
+//  THEME
+// ══════════════════════════════════════════════
+function toggleTheme() {
+  const dark = document.documentElement.getAttribute('data-theme')==='dark';
+  document.documentElement.setAttribute('data-theme', dark?'':'dark');
+  document.getElementById('theme-icon').textContent = dark?'🌙':'☀️';
+  localStorage.setItem('derm_theme', dark?'':'dark');
+}
+
+// ══════════════════════════════════════════════
+//  CLOCK
+// ══════════════════════════════════════════════
+function updateClock() {
+  document.getElementById('clock').textContent = new Date().toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+}
+
+// ══════════════════════════════════════════════
+//  CLEAR DATA
+// ══════════════════════════════════════════════
+function clearAllData() {
+  if (!confirm('Delete ALL appointments and reminders? This cannot be undone.')) return;
+  appointments=[]; reminders=[];
+  save();
+  renderDashboard(); renderAppointments();
+  showToast('All data cleared.','warning');
+}
+
+// ══════════════════════════════════════════════
+//  SEED DEMO DATA
+// ══════════════════════════════════════════════
+function seedDemo() {
+  if (appointments.length) return;
+  const today = todayStr();
+  const [y,m,d] = today.split('-').map(Number);
+  const mkDate = (offset,h,min=0) => {
+    const dt=new Date(y,m-1,d+offset);
+    return { date:dt.toISOString().split('T')[0], time:`${String(h).padStart(2,'0')}:${String(min).padStart(2,'0')}` };
+  };
+  const demo = [
+    {...mkDate(0,9), patientName:'Sarah Johnson', patientId:'PT-001', category:'acne', diagnosis:'Acne vulgaris grade III', procedure:'Intralesional corticosteroid injection + topical isotretinoin', doctor:'Dr. Smith', priority:'medium', status:'scheduled', duration:30, notes:'Patient allergic to penicillin', reminderBefore:15},
+    {...mkDate(0,10), patientName:'Michael Chen', patientId:'PT-002', category:'laser', diagnosis:'Post-acne scarring', procedure:'Fractional CO2 laser resurfacing', doctor:'Dr. Smith', priority:'high', status:'scheduled', duration:60, notes:'Avoid sun exposure 2 weeks prior', reminderBefore:30},
+    {...mkDate(0,11,30), patientName:'Emma Williams', patientId:'PT-003', category:'biopsy', diagnosis:'Suspicious pigmented lesion', procedure:'Punch biopsy for histopathology', doctor:'Dr. Smith', priority:'high', status:'scheduled', duration:30, notes:'Rule out melanoma', reminderBefore:15},
+    {...mkDate(0,14), patientName:'James Brown', patientId:'PT-004', category:'cosmetic', diagnosis:'Dynamic facial rhytids', procedure:'Botulinum toxin A — glabella & forehead', doctor:'Dr. Smith', priority:'low', status:'scheduled', duration:30, notes:'', reminderBefore:0},
+    {...mkDate(0,15,30), patientName:'Olivia Davis', patientId:'PT-005', category:'phototherapy', diagnosis:'Plaque psoriasis', procedure:'Narrowband UVB phototherapy session 12', doctor:'Dr. Smith', priority:'medium', status:'scheduled', duration:20, notes:'MED established at 0.4 J/cm²', reminderBefore:0},
+    {...mkDate(-1,9), patientName:'William Taylor', patientId:'PT-006', category:'consultation', diagnosis:'Atopic dermatitis', procedure:'Initial consultation + patch testing plan', doctor:'Dr. Smith', priority:'medium', status:'completed', duration:45, notes:'Eczema since childhood', reminderBefore:0},
+    {...mkDate(-1,11), patientName:'Sophia Martinez', patientId:'PT-007', category:'surgery', diagnosis:'Sebaceous cyst — back', procedure:'Elliptical excision under local anaesthesia', doctor:'Dr. Smith', priority:'medium', status:'completed', duration:45, notes:'Send to pathology', reminderBefore:0},
+    {...mkDate(1,9), patientName:'Liam Anderson', patientId:'PT-008', category:'wound', diagnosis:'Post-excision wound', procedure:'Wound assessment & dressing change', doctor:'Dr. Smith', priority:'low', status:'scheduled', duration:20, notes:'Follow up from excision on '+mkDate(-2,0).date, reminderBefore:0},
+    {...mkDate(1,10,30), patientName:'Sarah Johnson', patientId:'PT-001', category:'followup', diagnosis:'Acne vulgaris', procedure:'Follow-up — assess treatment response', doctor:'Dr. Smith', priority:'low', status:'scheduled', duration:15, notes:'', reminderBefore:0},
+    {...mkDate(2,14), patientName:'Ava Wilson', patientId:'PT-009', category:'cosmetic', diagnosis:'Melasma', procedure:'Medium-depth TCA peel 25%', doctor:'Dr. Smith', priority:'medium', status:'scheduled', duration:45, notes:'SPF 50 strictly', reminderBefore:60},
+    {...mkDate(-3,10), patientName:'Noah Garcia', patientId:'PT-010', category:'biopsy', diagnosis:'BCC — left cheek', procedure:'Shave biopsy + curettage', doctor:'Dr. Smith', priority:'high', status:'completed', duration:30, notes:'Pathology pending', reminderBefore:0},
+    {...mkDate(-2,9), patientName:'Isabella Lee', patientId:'PT-011', category:'acne', diagnosis:'Rosacea papulopustular', procedure:'Oral doxycycline + metronidazole gel counselling', doctor:'Dr. Smith', priority:'medium', status:'completed', duration:30, notes:'Avoid triggers', reminderBefore:0},
+  ];
+  demo.forEach(a=>{ a.id=uid(); a.createdAt=Date.now(); });
+  appointments = demo;
+  save();
+}
+
+// ══════════════════════════════════════════════
+//  SERVICE WORKER REGISTRATION
+// ══════════════════════════════════════════════
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js', { scope: './' })
+      .then(() => console.log('SW registered'))
+      .catch(e => console.warn('SW registration failed:', e));
+  });
+}
+
+// Install prompt for Android "Add to Home Screen"
+let deferredPrompt;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredPrompt = e;
+  const btn = document.getElementById('install-btn');
+  if (btn) btn.style.display = 'flex';
+});
+window.addEventListener('appinstalled', () => {
+  deferredPrompt = null;
+  const btn = document.getElementById('install-btn');
+  if (btn) btn.style.display = 'none';
+  showToast('App installed! Launch it from your home screen.', 'success');
+});
+
+// ══════════════════════════════════════════════
+//  INIT
+// ══════════════════════════════════════════════
+(function init() {
+  const savedTheme = localStorage.getItem('derm_theme');
+  if (savedTheme) { document.documentElement.setAttribute('data-theme', savedTheme); document.getElementById('theme-icon').textContent=savedTheme==='dark'?'☀️':'🌙'; }
+  document.getElementById('pdf-date').value = todayStr();
+
+  seedDemo();
+  renderDashboard();
+  setInterval(updateClock, 1000);
+  updateClock();
+
+  // Re-init reminders on load
+  appointments.filter(a=>a.status==='scheduled'&&a.reminderBefore>0).forEach(scheduleReminder);
+
+  // Close modal on overlay click
+  document.getElementById('appt-modal').addEventListener('click', function(e) { if(e.target===this) closeModal('appt-modal'); });
+})();
+</script>
+</body>
+</html>
