@@ -375,11 +375,17 @@ tr:last-child td { border-bottom: none; }
     <span class="nav-icon">📈</span> Analytics
   </a>
   <div class="nav-section">Data</div>
+  <a class="nav-item" onclick="exportBackup()">
+    <span class="nav-icon">💾</span> Backup Data
+  </a>
+  <a class="nav-item" onclick="importBackup()">
+    <span class="nav-icon">📂</span> Restore Backup
+  </a>
   <a class="nav-item" onclick="exportCSV()">
     <span class="nav-icon">⬇️</span> Export CSV
   </a>
   <a class="nav-item" onclick="clearAllData()">
-    <span class="nav-icon">🗑</span> Clear Data
+    <span class="nav-icon">🗑</span> Clear All Data
   </a>
 </nav>
 
@@ -1587,33 +1593,55 @@ function clearAllData() {
 }
 
 // ══════════════════════════════════════════════
-//  SEED DEMO DATA
+//  BACKUP / RESTORE
 // ══════════════════════════════════════════════
-function seedDemo() {
-  if (appointments.length) return;
-  const today = todayStr();
-  const [y,m,d] = today.split('-').map(Number);
-  const mkDate = (offset,h,min=0) => {
-    const dt=new Date(y,m-1,d+offset);
-    return { date:dt.toISOString().split('T')[0], time:`${String(h).padStart(2,'0')}:${String(min).padStart(2,'0')}` };
+function exportBackup() {
+  const data = { appointments, reminders, exportedAt: new Date().toISOString(), version: '2' };
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `DermScheduler_Backup_${todayStr()}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+  localStorage.setItem('derm_last_backup', Date.now().toString());
+  showToast('Backup downloaded — keep it safe!', 'success');
+}
+
+function importBackup() {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = '.json';
+  input.onchange = e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = ev => {
+      try {
+        const data = JSON.parse(ev.target.result);
+        if (!Array.isArray(data.appointments)) throw new Error('Invalid backup file');
+        if (!confirm(`Import ${data.appointments.length} appointments from backup dated ${data.exportedAt ? new Date(data.exportedAt).toLocaleDateString() : 'unknown'}?\n\nThis will REPLACE all current data.`)) return;
+        appointments = data.appointments;
+        reminders = data.reminders || [];
+        save();
+        renderDashboard();
+        renderAppointments();
+        showToast(`Restored ${appointments.length} appointments from backup.`, 'success');
+      } catch(err) {
+        showToast('Invalid backup file — could not restore.', 'error');
+      }
+    };
+    reader.readAsText(file);
   };
-  const demo = [
-    {...mkDate(0,9), patientName:'Sarah Johnson', patientId:'PT-001', category:'acne', diagnosis:'Acne vulgaris grade III', procedure:'Intralesional corticosteroid injection + topical isotretinoin', doctor:'Dr. Smith', priority:'medium', status:'scheduled', duration:30, notes:'Patient allergic to penicillin', reminderBefore:15},
-    {...mkDate(0,10), patientName:'Michael Chen', patientId:'PT-002', category:'laser', diagnosis:'Post-acne scarring', procedure:'Fractional CO2 laser resurfacing', doctor:'Dr. Smith', priority:'high', status:'scheduled', duration:60, notes:'Avoid sun exposure 2 weeks prior', reminderBefore:30},
-    {...mkDate(0,11,30), patientName:'Emma Williams', patientId:'PT-003', category:'biopsy', diagnosis:'Suspicious pigmented lesion', procedure:'Punch biopsy for histopathology', doctor:'Dr. Smith', priority:'high', status:'scheduled', duration:30, notes:'Rule out melanoma', reminderBefore:15},
-    {...mkDate(0,14), patientName:'James Brown', patientId:'PT-004', category:'cosmetic', diagnosis:'Dynamic facial rhytids', procedure:'Botulinum toxin A — glabella & forehead', doctor:'Dr. Smith', priority:'low', status:'scheduled', duration:30, notes:'', reminderBefore:0},
-    {...mkDate(0,15,30), patientName:'Olivia Davis', patientId:'PT-005', category:'phototherapy', diagnosis:'Plaque psoriasis', procedure:'Narrowband UVB phototherapy session 12', doctor:'Dr. Smith', priority:'medium', status:'scheduled', duration:20, notes:'MED established at 0.4 J/cm²', reminderBefore:0},
-    {...mkDate(-1,9), patientName:'William Taylor', patientId:'PT-006', category:'consultation', diagnosis:'Atopic dermatitis', procedure:'Initial consultation + patch testing plan', doctor:'Dr. Smith', priority:'medium', status:'completed', duration:45, notes:'Eczema since childhood', reminderBefore:0},
-    {...mkDate(-1,11), patientName:'Sophia Martinez', patientId:'PT-007', category:'surgery', diagnosis:'Sebaceous cyst — back', procedure:'Elliptical excision under local anaesthesia', doctor:'Dr. Smith', priority:'medium', status:'completed', duration:45, notes:'Send to pathology', reminderBefore:0},
-    {...mkDate(1,9), patientName:'Liam Anderson', patientId:'PT-008', category:'wound', diagnosis:'Post-excision wound', procedure:'Wound assessment & dressing change', doctor:'Dr. Smith', priority:'low', status:'scheduled', duration:20, notes:'Follow up from excision on '+mkDate(-2,0).date, reminderBefore:0},
-    {...mkDate(1,10,30), patientName:'Sarah Johnson', patientId:'PT-001', category:'followup', diagnosis:'Acne vulgaris', procedure:'Follow-up — assess treatment response', doctor:'Dr. Smith', priority:'low', status:'scheduled', duration:15, notes:'', reminderBefore:0},
-    {...mkDate(2,14), patientName:'Ava Wilson', patientId:'PT-009', category:'cosmetic', diagnosis:'Melasma', procedure:'Medium-depth TCA peel 25%', doctor:'Dr. Smith', priority:'medium', status:'scheduled', duration:45, notes:'SPF 50 strictly', reminderBefore:60},
-    {...mkDate(-3,10), patientName:'Noah Garcia', patientId:'PT-010', category:'biopsy', diagnosis:'BCC — left cheek', procedure:'Shave biopsy + curettage', doctor:'Dr. Smith', priority:'high', status:'completed', duration:30, notes:'Pathology pending', reminderBefore:0},
-    {...mkDate(-2,9), patientName:'Isabella Lee', patientId:'PT-011', category:'acne', diagnosis:'Rosacea papulopustular', procedure:'Oral doxycycline + metronidazole gel counselling', doctor:'Dr. Smith', priority:'medium', status:'completed', duration:30, notes:'Avoid triggers', reminderBefore:0},
-  ];
-  demo.forEach(a=>{ a.id=uid(); a.createdAt=Date.now(); });
-  appointments = demo;
-  save();
+  input.click();
+}
+
+function checkBackupReminder() {
+  const last = +localStorage.getItem('derm_last_backup') || 0;
+  const daysSince = (Date.now() - last) / 86400000;
+  if (daysSince > 30 && appointments.length > 0) {
+    setTimeout(() => showToast('💾 Reminder: back up your data via the sidebar → Backup Data', 'warning'), 3000);
+  }
 }
 
 // ══════════════════════════════════════════════
@@ -1646,20 +1674,49 @@ window.addEventListener('appinstalled', () => {
 //  INIT
 // ══════════════════════════════════════════════
 (function init() {
+  // ── Version migration: clear any demo data from v1 ──────────────────
+  const storedVersion = localStorage.getItem('derm_version');
+  if (storedVersion !== '2') {
+    // First run on v2 — wipe old demo appointments, start clean
+    localStorage.removeItem('derm_appointments');
+    localStorage.removeItem('derm_reminders');
+    appointments = [];
+    reminders = [];
+    localStorage.setItem('derm_version', '2');
+  }
+
+  // ── Request persistent storage (prevents browser auto-eviction) ──────
+  if (navigator.storage && navigator.storage.persist) {
+    navigator.storage.persist().then(granted => {
+      if (granted) {
+        console.log('Persistent storage granted — data protected from auto-eviction.');
+      } else {
+        // Not granted yet; storage still works but may be cleared by browser under pressure
+        console.warn('Persistent storage not granted — consider exporting regular backups.');
+      }
+    });
+  }
+
+  // ── Theme ────────────────────────────────────────────────────────────
   const savedTheme = localStorage.getItem('derm_theme');
-  if (savedTheme) { document.documentElement.setAttribute('data-theme', savedTheme); document.getElementById('theme-icon').textContent=savedTheme==='dark'?'☀️':'🌙'; }
+  if (savedTheme) {
+    document.documentElement.setAttribute('data-theme', savedTheme);
+    document.getElementById('theme-icon').textContent = savedTheme === 'dark' ? '☀️' : '🌙';
+  }
   document.getElementById('pdf-date').value = todayStr();
 
-  seedDemo();
   renderDashboard();
   setInterval(updateClock, 1000);
   updateClock();
 
-  // Re-init reminders on load
-  appointments.filter(a=>a.status==='scheduled'&&a.reminderBefore>0).forEach(scheduleReminder);
+  // Re-schedule any active reminders
+  appointments.filter(a => a.status === 'scheduled' && a.reminderBefore > 0).forEach(scheduleReminder);
+
+  // Remind to back up if overdue
+  checkBackupReminder();
 
   // Close modal on overlay click
-  document.getElementById('appt-modal').addEventListener('click', function(e) { if(e.target===this) closeModal('appt-modal'); });
+  document.getElementById('appt-modal').addEventListener('click', function(e) { if (e.target === this) closeModal('appt-modal'); });
 })();
 </script>
 </body>

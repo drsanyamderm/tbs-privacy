@@ -1,4 +1,4 @@
-const CACHE = 'derm-v1';
+const CACHE = 'derm-v2';
 const ASSETS = [
   './dermatology-scheduler.html',
   './manifest.json',
